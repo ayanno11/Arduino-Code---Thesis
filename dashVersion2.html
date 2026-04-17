@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes, viewport-fit=cover">
+    <title>Alert-On | Dashboard</title>
+
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://unpkg.com/three@0.158.0/build/three.min.js"></script>
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css">
+
+    <style>
+        /* Your existing styles – unchanged */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body { height: 100%; margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; overflow: hidden; position: fixed; width: 100%; }
+        .container { display: flex; height: 100%; width: 100%; position: relative; }
+        #map { flex: 1; height: 100%; width: 100%; z-index: 1; }
+        .info-panel { width: 380px; padding: 20px; background: #0f172a; color: #fff; box-shadow: -3px 0 10px rgba(0,0,0,0.3); overflow-y: auto; position: relative; z-index: 2; border-radius: 28px 0 0 28px; transition: transform 0.3s ease; }
+        .info-item { margin: 6px 0; }
+        .info-item label { display: block; font-size: 13px; color: #94a3b8; margin-bottom: 5px; font-weight: 500; }
+        .panelIn { padding: 12px; width: 100%; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.08); color: #fff; font-size: 14px; outline: none; box-sizing: border-box; }
+        .panelIn:focus { border: 1px solid #3b82f6; background: rgba(255,255,255,0.12); }
+        .alert { display: flex; margin-bottom: 20px; padding: 12px; align-items: center; justify-content: center; border-bottom: 1px solid #334155; gap: 2px; font-size: 30px; font-weight: 700; color: #ef4444; background: rgba(239,68,68,0.1); border-radius: 16px; }
+        .alert-logo { height: 32px; width: auto; display: inline-block; }
+        .device-list { margin-top: 20px; border-top: 1px solid #334155; padding-top: 15px; }
+        .device-list h3 { font-size: 18px; margin-bottom: 12px; display: flex; justify-content: space-between; color: #f1f5f9; }
+        .devices-container { max-height: 280px; overflow-y: auto; }
+        .device-item { background: rgba(255,255,255,0.08); border-radius: 12px; padding: 12px; margin-bottom: 10px; cursor: pointer; transition: all 0.2s; border: 1px solid transparent; }
+        .device-item:hover { background: rgba(255,255,255,0.15); transform: translateX(4px); }
+        .device-item.selected { background: #1e3a8a; border-color: #3b82f6; box-shadow: 0 2px 8px rgba(59,130,246,0.3); }
+        .device-name { font-weight: bold; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+        .device-status { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+        .status-online { background-color: #10b981; animation: pulse 2s infinite; }
+        .status-moving { background-color: #f59e0b; animation: pulse 1s infinite; }
+        .device-coords { font-size: 11px; color: #94a3b8; margin-top: 6px; word-break: break-all; }
+        .last-updated { font-size: 10px; color: #94a3b8; margin-top: 5px; font-style: italic; }
+        #selected-device-info { margin-top: 20px; background: rgba(0,0,0,0.3); border-radius: 20px; padding: 15px; display: none; }
+        .distance-map-badge { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); background: #0f172a; backdrop-filter: blur(8px); padding: 8px 20px; border-radius: 40px; box-shadow: 0 4px 15px rgba(0,0,0,0.3); z-index: 1000; display: none; align-items: center; gap: 8px; font-weight: bold; font-size: 14px; color: white; border: 1px solid #475569; white-space: nowrap; pointer-events: none; }
+        .distance-map-badge span { color: #f97316; font-size: 18px; font-weight: 800; margin-left: 5px; }
+        .popup-respond-btn { width: 100%; padding: 10px; background: #ef4444; color: white; border: none; border-radius: 8px; font-size: 14px; font-weight: bold; cursor: pointer; margin-top: 10px; transition: all 0.2s; }
+        .popup-respond-btn:hover { background: #dc2626; transform: scale(1.02); }
+        .logout-section { position: sticky; bottom: 0; background: #0f172a; padding: 15px 0; margin-top: 20px; border-top: 1px solid #334155; }
+        .logout-btn { width: 100%; padding: 12px; background: #ef4444; color: white; border: none; border-radius: 12px; font-size: 16px; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; }
+        .routing-container { position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%); background: #1e293b; padding: 12px 20px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.3); z-index: 1000; display: none; gap: 15px; align-items: center; backdrop-filter: blur(8px); border: 1px solid #475569; min-width: 280px; justify-content: space-between; }
+        .responded-btn { padding: 8px 20px; background: #10b981; color: white; border: none; border-radius: 12px; cursor: pointer; font-size: 13px; font-weight: bold; transition: 0.2s; white-space: nowrap; }
+        .responded-btn:disabled { background: #6b7280; cursor: not-allowed; opacity: 0.6; }
+        @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(16,185,129,0.7); } 70% { box-shadow: 0 0 0 10px rgba(16,185,129,0); } 100% { box-shadow: 0 0 0 0 rgba(16,185,129,0); } }
+        @keyframes pulse-red { 0% { box-shadow: 0 0 0 0 rgba(239,68,68,0.7); transform: scale(1); } 70% { box-shadow: 0 0 0 20px rgba(239,68,68,0); transform: scale(1.1); } 100% { box-shadow: 0 0 0 0 rgba(239,68,68,0); transform: scale(1); } }
+        @keyframes pulse-blue { 0% { box-shadow: 0 0 0 0 rgba(59,130,246,0.7); transform: scale(1); } 70% { box-shadow: 0 0 0 20px rgba(59,130,246,0); transform: scale(1.15); } 100% { box-shadow: 0 0 0 0 rgba(59,130,246,0); transform: scale(1); } }
+        @keyframes pulse-orange { 0% { box-shadow: 0 0 0 0 rgba(245,158,11,0.7); transform: scale(1); } 70% { box-shadow: 0 0 0 20px rgba(245,158,11,0); transform: scale(1.2); } 100% { box-shadow: 0 0 0 0 rgba(245,158,11,0); transform: scale(1); } }
+        .pulse-marker { width: 30px; height: 30px; border-radius: 50%; background: #ef4444; cursor: pointer; animation: pulse-red 1.5s infinite; }
+        .selected-pulse-marker { width: 40px; height: 40px; border-radius: 50%; background: #ef0a0a; cursor: pointer; animation: pulse-blue 1.5s infinite; border: 3px solid white; }
+        .moving-pulse-marker { width: 35px; height: 35px; border-radius: 50%; background: #f59e0b; cursor: pointer; animation: pulse-orange 1s infinite; }
+        .google-marker { position: relative; width: 40px; height: 40px; }
+        .google-marker .pin { width: 30px; height: 30px; border-radius: 50% 50% 50% 0; background: #4285f4; position: absolute; transform: rotate(-45deg); left: 50%; top: 50%; margin: -20px 0 0 -20px; animation: bounce 0.5s ease-in-out; }
+        .google-marker .pin:after { content: ''; width: 14px; height: 14px; margin: 8px 0 0 8px; background: #ffffff; position: absolute; border-radius: 50%; }
+        .google-marker .pulse { background: rgba(66,133,244,0.3); border-radius: 50%; height: 40px; width: 40px; position: absolute; left: 50%; top: 50%; margin: -20px 0 0 -20px; animation: pulsate 1.5s ease-out infinite; opacity: 0; }
+        @keyframes pulsate { 0% { transform: scale(0.1,0.1); opacity: 0; } 50% { opacity: 1; } 100% { transform: scale(1.2,1.2); opacity: 0; } }
+        @keyframes bounce { 0% { transform: rotate(-45deg) scale(0.8); } 50% { transform: rotate(-45deg) scale(1.1); } 100% { transform: rotate(-45deg) scale(1); } }
+        @media (max-width: 768px) {
+            .container { flex-direction: column; overflow: hidden; }
+            #map { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+            .info-panel { position: absolute; bottom: 0; left: 0; right: 0; width: 100%; max-height: 80vh; min-height: 80px; border-radius: 28px 28px 0 0; transform: translateY(calc(100% - 80px)); transition: transform 0.3s cubic-bezier(0.2, 0.9, 0.4, 1.1); overflow: hidden; padding: 0; }
+            .info-panel.open { transform: translateY(0); }
+            /* Drag handle styles */
+            .panel-drag-handle {
+                position: sticky;
+                top: 0;
+                background: #0f172a;
+                padding: 12px 0 8px 0;
+                text-align: center;
+                cursor: grab;
+                user-select: none;
+                z-index: 10;
+                border-radius: 28px 28px 0 0;
+                touch-action: pan-y;
+            }
+            .panel-drag-handle:active { cursor: grabbing; }
+            .drag-bar {
+                width: 45px;
+                height: 5px;
+                background: #5b6e8c;
+                border-radius: 3px;
+                margin: 0 auto;
+                transition: width 0.2s;
+            }
+            .panel-content {
+                padding: 0 18px 20px 18px;
+                overflow-y: auto;
+                max-height: calc(75vh - 60px);
+            }
+            
+            .routing-container { display: none !important; }
+            .routing-container-mobile { position: sticky; top: 0; background: #0f172a; margin: 0 -18px 15px -18px; padding: 12px 18px; display: none; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid #334155; z-index: 20; }
+            .routing-container-mobile span { color: white; font-size: 13px; font-weight: 500; flex: 1; background: rgba(255,255,255,0.08); padding: 10px 12px; border-radius: 12px; }
+            .routing-container-mobile .responded-btn { padding: 10px 20px; background: #10b981; color: white; border: none; border-radius: 12px; font-size: 13px; font-weight: bold; cursor: pointer; }
+            .devices-container { max-height: 200px; }
+           
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="map"></div>
+    <div id="distance-map-badge" class="distance-map-badge">📏 Route distance: <span id="map-distance-value">--</span> km</div>
+
+    <div class="info-panel" id="infoPanel">
+        <div class="panel-content" id="panelContent">
+            <div id="mobile-routing-container" class="routing-container-mobile" style="display: none;">
+                <span id="mobile-routing-message">Route active</span>
+                <button class="responded-btn" id="mobile-responded-btn" disabled>Responded</button>
+            </div>
+
+            <div class="alert">Alert - <img src="./image/logo.png" class="alert-logo" alt="logo"> n</div>
+            <div class="info-item"><label>👤 Logged in as</label><input class="panelIn" id="authority-name" readonly value="Loading..."></div>
+            <div class="info-item"><label>📍 Your Location</label><input class="panelIn" id="authority-location" readonly value="Detecting..."></div>
+            <div class="info-item"><label>⏱️ Last Updated</label><input class="panelIn" id="authority-updated" readonly value="--:--:--"></div>
+
+            <div class="device-list">
+                <h3>🛡️ Active Devices <span id="device-count">(0)</span></h3>
+                <div id="devices-container" class="devices-container"><p style="color:#94a3b8">Loading devices...</p></div>
+            </div>
+
+            <div id="selected-device-info">
+                <h3>📱 Selected Device</h3>
+                <div class="info-item"><label>Device ID</label><input class="panelIn" id="selected-device-id" readonly></div>
+                <div class="info-item"><label>Lastname</label><input class="panelIn" id="selected-lastname" readonly></div>
+                <div class="info-item"><label>Firstname</label><input class="panelIn" id="selected-firstname" readonly></div>
+                <div class="info-item"><label>Age</label><input class="panelIn" id="selected-age" readonly></div>
+                <div class="info-item"><label>Gender</label><input class="panelIn" id="selected-gender" readonly></div>
+                <div class="info-item"><label>Emergency Contact</label><input class="panelIn" id="selected-contact" readonly></div>
+                <div class="info-item"><label>Address</label><input class="panelIn" id="selected-address" readonly></div>
+                <div class="info-item"><label>Last Updated</label><input class="panelIn" id="selected-updated" readonly></div>
+            </div>
+
+            <div class="logout-section"><button class="logout-btn" onclick="showLogoutModal()">🚪 Logout from Dashboard</button></div>
+        </div>
+    </div>
+</div>
+
+<div class="routing-container" id="routing-container">
+    <span id="routing-message"></span>
+    <button class="responded-btn" id="desktop-responded-btn" disabled>Responded</button>
+</div>
+
+<div class="modal" id="logoutModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); backdrop-filter:blur(4px); z-index:9999; justify-content:center; align-items:center;">
+    <div class="modal-content" style="background:#1e293b; padding:28px; border-radius:24px; max-width:400px; width:90%; text-align:center; color:white;">
+        <h3>Logout Confirmation</h3><p>Are you sure you want to logout?</p>
+        <div class="modal-buttons" style="display:flex; gap:12px; justify-content:center; margin-top:20px;">
+            <button class="modal-btn cancel" style="background:#334155; padding:12px 30px; border:none; border-radius:40px; color:white; cursor:pointer;" onclick="closeLogoutModal()">Cancel</button>
+            <button class="modal-btn confirm" style="background:#ef4444; padding:12px 30px; border:none; border-radius:40px; color:white; cursor:pointer;" onclick="confirmLogout()">Yes</button>
+        </div>
+    </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+
+<script>
+    function showLogoutModal() { document.getElementById('logoutModal').style.display = 'flex'; }
+    function closeLogoutModal() { document.getElementById('logoutModal').style.display = 'none'; }
+    function confirmLogout() { closeLogoutModal(); if (typeof window.handleLogout === 'function') window.handleLogout(); else window.location.href = 'index.html'; }
+
+    // ----- MOBILE DRAWER FUNCTIONALITY -----
+    function closeMobilePanel() {
+        if (window.innerWidth <= 768) {
+            const panel = document.getElementById('infoPanel');
+            if (panel && panel.classList.contains('open')) {
+                const collapsedHeight = 80;
+                const maxTranslate = panel.offsetHeight - collapsedHeight;
+                panel.style.transform = `translateY(${maxTranslate}px)`;
+                panel.classList.remove('open');
+                panel.classList.remove('dragging');
+            }
+        }
+    }
+
+    function initMobileDragHandle() {
+        if (window.innerWidth <= 768) {
+            const panel = document.getElementById('infoPanel');
+            const panelContent = document.getElementById('panelContent');
+            if (!document.querySelector('.panel-drag-handle')) {
+                const handle = document.createElement('div');
+                handle.className = 'panel-drag-handle';
+                handle.innerHTML = '<div class="drag-bar"></div>';
+                panel.insertBefore(handle, panelContent);
+                let startY = 0, startTranslate = 0, isDragging = false, maxTranslate = 0;
+                function getCurrentTranslate() {
+                    const transform = panel.style.transform;
+                    if (!transform || transform === 'none') return 0;
+                    const match = transform.match(/translateY\(([-\d]+)px\)/);
+                    return match ? parseFloat(match[1]) : 0;
+                }
+                function setTranslate(y) { panel.style.transform = `translateY(${y}px)`; }
+                function snapToState() {
+                    const currentY = getCurrentTranslate();
+                    const collapsedHeight = 80;
+                    maxTranslate = panel.offsetHeight - collapsedHeight;
+                    if (currentY > maxTranslate / 2) {
+                        panel.classList.remove('open');
+                        setTranslate(maxTranslate);
+                    } else {
+                        panel.classList.add('open');
+                        setTranslate(0);
+                    }
+                }
+                function onDragStart(e) {
+                    isDragging = true;
+                    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                    startY = clientY;
+                    startTranslate = getCurrentTranslate();
+                    maxTranslate = panel.offsetHeight - 80;
+                    panel.style.transition = 'none';
+                    e.preventDefault();
+                }
+                function onDragMove(e) {
+                    if (!isDragging) return;
+                    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                    let delta = clientY - startY;
+                    let newY = startTranslate + delta;
+                    if (newY < 0) newY = 0;
+                    if (newY > maxTranslate) newY = maxTranslate;
+                    setTranslate(newY);
+                }
+                function onDragEnd() {
+                    if (!isDragging) return;
+                    isDragging = false;
+                    panel.style.transition = 'transform 0.3s cubic-bezier(0.2, 0.9, 0.4, 1.1)';
+                    snapToState();
+                }
+                handle.addEventListener('touchstart', onDragStart);
+                document.addEventListener('touchmove', onDragMove);
+                document.addEventListener('touchend', onDragEnd);
+                // Initial state: closed
+                setTimeout(() => {
+                    panel.style.transition = '';
+                    setTranslate(panel.offsetHeight - 80);
+                    panel.classList.remove('open');
+                    panel.style.transition = 'transform 0.3s cubic-bezier(0.2, 0.9, 0.4, 1.1)';
+                }, 100);
+            }
+        }
+    }
+
+    // Listen for clicks/taps on map to close the panel
+    document.addEventListener('DOMContentLoaded', function() {
+        const mapElement = document.getElementById('map');
+        if (mapElement) {
+            mapElement.addEventListener('click', function(e) {
+                const panel = document.getElementById('infoPanel');
+                if (panel && !panel.contains(e.target)) {
+                    closeMobilePanel();
+                }
+            });
+            mapElement.addEventListener('touchstart', function(e) {
+                const panel = document.getElementById('infoPanel');
+                if (panel && !panel.contains(e.target)) {
+                    closeMobilePanel();
+                }
+            });
+        }
+    });
+
+    window.addEventListener('load', initMobileDragHandle);
+    window.addEventListener('resize', () => {
+        if (window.innerWidth > 768) {
+            const panel = document.getElementById('infoPanel');
+            const handle = document.querySelector('.panel-drag-handle');
+            if (handle) handle.remove();
+            if (panel) {
+                panel.style.transform = '';
+                panel.classList.remove('open', 'dragging');
+            }
+        } else {
+            initMobileDragHandle();
+        }
+    });
+
+    // ----- CUSTOM CONFIRM DIALOG (Yes/No) -----
+    function showConfirmDialog(message, onYes, onNo) {
+        let modal = document.getElementById('customConfirmModal');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'customConfirmModal';
+            modal.style.cssText = `
+                display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+                background: rgba(0,0,0,0.6); backdrop-filter: blur(4px);
+                z-index: 10000; justify-content: center; align-items: center;
+            `;
+            modal.innerHTML = `
+                <div style="background:#1e293b; padding:28px; border-radius:24px; max-width:400px; width:90%; text-align:center; color:white;">
+                    <p id="confirmMessage" style="margin-bottom:25px; font-size:16px;"></p>
+                    <div style="display:flex; gap:12px; justify-content:center;">
+                        <button id="confirmYesBtn" style="background:#ef4444; padding:12px 30px; border:none; border-radius:40px; color:white; cursor:pointer; font-weight:bold;">Yes</button>
+                        <button id="confirmNoBtn" style="background:#334155; padding:12px 30px; border:none; border-radius:40px; color:white; cursor:pointer; font-weight:bold;">No</button>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(modal);
+        }
+        
+        document.getElementById('confirmMessage').innerText = message;
+        modal.style.display = 'flex';
+        
+        const yesBtn = document.getElementById('confirmYesBtn');
+        const noBtn = document.getElementById('confirmNoBtn');
+        
+        // Remove previous listeners to avoid duplicates
+        const newYes = yesBtn.cloneNode(true);
+        const newNo = noBtn.cloneNode(true);
+        yesBtn.parentNode.replaceChild(newYes, yesBtn);
+        noBtn.parentNode.replaceChild(newNo, noBtn);
+        
+        newYes.onclick = () => {
+            modal.style.display = 'none';
+            if (onYes) onYes();
+        };
+        newNo.onclick = () => {
+            modal.style.display = 'none';
+            if (onNo) onNo();
+        };
+    }
+</script>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getFirestore, collection, onSnapshot, doc, getDoc, getDocs, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+
+const firebaseConfig = { apiKey: "AIzaSyBu_5gEkUNPsbc34Zb_1lEeUnZPCuex6ak", authDomain: "alert-on.firebaseapp.com", projectId: "alert-on", storageBucket: "alert-on.firebasestorage.app", messagingSenderId: "62367736022", appId: "1:62367736022:web:7056faadadc4c7d4f26977" };
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const auth = getAuth(app);
+
+onAuthStateChanged(auth, (user) => {
+    if (!user) window.location.href = 'index.html';
+    else document.getElementById("authority-name").value = user.displayName || user.email || "Authority";
+});
+window.handleLogout = async () => { await signOut(auth); window.location.href = 'index.html'; };
+
+const map = L.map('map', { zoomControl: false }).setView([10.7202, 122.5621], 13);
+L.tileLayer('https://{s}.google.com/vt?lyrs=m&x={x}&y={y}&z={z}', { maxZoom: 20, subdomains: ['mt0','mt1','mt2','mt3'] }).addTo(map);
+
+let authorityLocation = null;
+let authorityMarker = null;
+let deviceMarkers = {};
+let deviceListItems = {};
+let selectedDeviceId = null;
+let routingControl = null;
+let currentRouteDevice = null;
+let previousPositions = {};
+let isFirstLocationUpdate = true;
+
+let respondedDevices = new Set(); // blacklist
+
+// Load blacklist
+async function loadRespondedDevices() {
+    const snapshot = await getDocs(collection(db, "RespondedDevices"));
+    respondedDevices = new Set(snapshot.docs.map(d => d.id));
+    console.log("Blacklist loaded:", Array.from(respondedDevices));
+}
+
+// Reactivate device (remove from blacklist)
+async function reactivateDevice(deviceId) {
+    if (!deviceId) return;
+    if (!respondedDevices.has(deviceId)) return;
+    try {
+        await deleteDoc(doc(db, "RespondedDevices", deviceId));
+        respondedDevices.delete(deviceId);
+        console.log(`✅ Device ${deviceId} reactivated (removed from blacklist).`);
+    } catch (err) { console.error("Reactivation error:", err); }
+}
+
+// Mark device as responded: delete DeviceStart document, add to blacklist
+async function markDeviceAsResponded(deviceId) {
+    if (!deviceId) return;
+    try {
+        await deleteDoc(doc(db, "DeviceStart", deviceId));
+        console.log(`🗑️ Deleted DeviceStart/${deviceId}`);
+        
+        await setDoc(doc(db, "RespondedDevices", deviceId), {
+            respondedAt: new Date().toISOString(),
+            respondedBy: auth.currentUser?.uid || "authority"
+        });
+        respondedDevices.add(deviceId);
+        
+        if (deviceMarkers[deviceId]) { map.removeLayer(deviceMarkers[deviceId]); delete deviceMarkers[deviceId]; }
+        if (deviceListItems[deviceId]) { deviceListItems[deviceId].remove(); delete deviceListItems[deviceId]; }
+        delete previousPositions[deviceId];
+        if (selectedDeviceId === deviceId) {
+            selectedDeviceId = null;
+            document.getElementById("selected-device-info").style.display = "none";
+        }
+        closeRoute();
+        updateDeviceCountAndSort();  // Sort after removal
+        //alert(`Device ${deviceId} marked as RESPONDED. It will reappear when a new DeviceStart document is created.`);
+    } catch (err) { console.error(err); alert("Failed to mark as responded."); }
+}
+
+// Helper to sort the device list alphabetically by device ID
+function sortDeviceList() {
+    const container = document.getElementById("devices-container");
+    const items = Array.from(container.children);
+    items.sort((a, b) => {
+        const nameA = a.querySelector('.device-name')?.innerText || "";
+        const nameB = b.querySelector('.device-name')?.innerText || "";
+        return nameA.localeCompare(nameB);
+    });
+    items.forEach(item => container.appendChild(item));
+}
+
+// Update device count and sort the list
+function updateDeviceCountAndSort() {
+    const count = Object.keys(deviceMarkers).length;
+    document.getElementById("device-count").textContent = `(${count})`;
+    sortDeviceList();
+}
+
+// Show device immediately from DeviceStart coordinates (adds marker and list item)
+function showDeviceFromStart(deviceId, data) {
+    console.log(`🚀 showDeviceFromStart for ${deviceId}`, data);
+    const timeString = new Date().toLocaleTimeString();
+    if (respondedDevices.has(deviceId)) {
+        reactivateDevice(deviceId);
+    }
+    const latLng = L.latLng(data.lat, data.lon);
+    previousPositions[deviceId] = { lat: data.lat, lon: data.lon };
+    
+    if (deviceMarkers[deviceId]) {
+        deviceMarkers[deviceId].setLatLng(latLng);
+        const isSelected = (deviceId === selectedDeviceId);
+        deviceMarkers[deviceId].setIcon(L.divIcon({
+            className: 'custom-div-icon',
+            html: createPulseMarker(isSelected, false),
+            iconSize: isSelected ? [40,40] : [30,30],
+            iconAnchor: isSelected ? [20,20] : [15,15],
+            popupAnchor: [0,-20]
+        }));
+        deviceMarkers[deviceId].setPopupContent(getPopupHTML(deviceId, data.name || deviceId, data.lat, data.lon, timeString));
+        if (deviceListItems[deviceId]) {
+            deviceListItems[deviceId].querySelector('.device-coords').textContent = `${data.lat.toFixed(6)}, ${data.lon.toFixed(6)}`;
+            deviceListItems[deviceId].querySelector('.last-updated').textContent = `Updated: ${timeString}`;
+        }
+        if (deviceId === selectedDeviceId) document.getElementById("selected-updated").value = timeString;
+        if (currentRouteDevice === deviceId) updateRouteInRealTime(deviceId);
+        console.log(`🔄 Updated existing marker for ${deviceId}`);
+    } else {
+        addDeviceToMap(deviceId, data);
+        addDeviceToList(deviceId, data);
+        console.log(`✨ Added new marker for ${deviceId}`);
+    }
+    updateDeviceCountAndSort();
+}
+
+// Listen to DeviceStart collection
+function watchDeviceStart() {
+    const deviceStartCol = collection(db, "DeviceStart");
+    onSnapshot(deviceStartCol, (snapshot) => {
+        console.log(`📢 DeviceStart snapshot received, ${snapshot.docChanges().length} changes`);
+        snapshot.docChanges().forEach((change) => {
+            const deviceId = change.doc.id;
+            const data = change.doc.data();
+            console.log(`📢 DeviceStart change: ${change.type} for ${deviceId}`, data);
+            if (change.type === "added") {
+                console.log(`🔥 New DeviceStart for ${deviceId} – showing device immediately.`);
+                if (data.lat && data.lon) {
+                    showDeviceFromStart(deviceId, data);
+                } else {
+                    console.warn(`⚠️ DeviceStart for ${deviceId} has no lat/lon`, data);
+                }
+            } else if (change.type === "modified" && data.lat && data.lon) {
+                if (!respondedDevices.has(deviceId)) {
+                    showDeviceFromStart(deviceId, data);
+                }
+            } else if (change.type === "removed") {
+                if (deviceMarkers[deviceId] && !respondedDevices.has(deviceId)) {
+                    map.removeLayer(deviceMarkers[deviceId]);
+                    delete deviceMarkers[deviceId];
+                    if (deviceListItems[deviceId]) deviceListItems[deviceId].remove();
+                    delete deviceListItems[deviceId];
+                    delete previousPositions[deviceId];
+                    if (selectedDeviceId === deviceId) {
+                        selectedDeviceId = null;
+                        document.getElementById("selected-device-info").style.display = "none";
+                    }
+                    if (currentRouteDevice === deviceId) closeRoute();
+                    console.log(`🗑️ Removed device ${deviceId} (document deleted)`);
+                    updateDeviceCountAndSort();
+                }
+            }
+        });
+    }, (error) => {
+        console.error("❌ Error in DeviceStart listener:", error);
+    });
+}
+
+// Real-time tracking from DeviceLoc
+function setupRealTimeDeviceTracking() {
+    onSnapshot(collection(db, "DeviceLoc"), (snapshot) => {
+        snapshot.docChanges().forEach((change) => {
+            const deviceId = change.doc.id;
+            const data = change.doc.data();
+            const timeString = new Date().toLocaleTimeString();
+
+            if (respondedDevices.has(deviceId)) {
+                if (deviceMarkers[deviceId]) { map.removeLayer(deviceMarkers[deviceId]); delete deviceMarkers[deviceId]; }
+                if (deviceListItems[deviceId]) { deviceListItems[deviceId].remove(); delete deviceListItems[deviceId]; }
+                delete previousPositions[deviceId];
+                updateDeviceCountAndSort();
+                return;
+            }
+
+            if ((change.type === "added" || change.type === "modified") && typeof data.lat === "number" && typeof data.lon === "number") {
+                const newLatLng = L.latLng(data.lat, data.lon);
+                const prev = previousPositions[deviceId];
+                const isMoving = prev && (Math.abs(prev.lat - data.lat) > 0.0001);
+                previousPositions[deviceId] = { lat: data.lat, lon: data.lon };
+
+                if (deviceMarkers[deviceId]) {
+                    deviceMarkers[deviceId].setLatLng(newLatLng);
+                    const isSelected = (deviceId === selectedDeviceId);
+                    deviceMarkers[deviceId].setIcon(L.divIcon({
+                        className: 'custom-div-icon',
+                        html: createPulseMarker(isSelected, isMoving && !isSelected),
+                        iconSize: isSelected ? [40,40] : (isMoving ? [35,35] : [30,30]),
+                        iconAnchor: isSelected ? [20,20] : (isMoving ? [17,17] : [15,15]),
+                        popupAnchor: [0,-20]
+                    }));
+                    deviceMarkers[deviceId].setPopupContent(getPopupHTML(deviceId, data.name || deviceId, data.lat, data.lon, timeString));
+                    if (deviceListItems[deviceId]) {
+                        let sd = deviceListItems[deviceId].querySelector('.device-status');
+                        sd.className = isMoving ? 'device-status status-moving' : 'device-status status-online';
+                        deviceListItems[deviceId].querySelector('.device-coords').textContent = `${data.lat.toFixed(6)}, ${data.lon.toFixed(6)}`;
+                        deviceListItems[deviceId].querySelector('.last-updated').textContent = `Updated: ${timeString}`;
+                    }
+                    if (deviceId === selectedDeviceId) document.getElementById("selected-updated").value = timeString;
+                    if (currentRouteDevice === deviceId) updateRouteInRealTime(deviceId);
+                } else {
+                    addDeviceToMap(deviceId, data);
+                    addDeviceToList(deviceId, data);
+                }
+                updateDeviceCountAndSort();
+            } else if (change.type === "removed" && deviceMarkers[deviceId]) {
+                map.removeLayer(deviceMarkers[deviceId]); delete deviceMarkers[deviceId];
+                if (deviceListItems[deviceId]) deviceListItems[deviceId].remove();
+                delete deviceListItems[deviceId]; delete previousPositions[deviceId];
+                updateDeviceCountAndSort();
+            }
+        });
+    });
+}
+
+// Helper functions (unchanged)
+function createPulseMarker(isSelected, isMoving) {
+    const div = document.createElement('div');
+    if (isSelected) div.className = 'selected-pulse-marker';
+    else if (isMoving) div.className = 'moving-pulse-marker';
+    else div.className = 'pulse-marker';
+    return div;
+}
+function createGoogleMapsMarker() {
+    const div = document.createElement('div');
+    div.className = 'google-marker';
+    div.innerHTML = `<div class="pulse"></div><div class="pin"></div>`;
+    return div;
+}
+function getPopupHTML(deviceId, deviceName, lat, lon, timeString) {
+    return `<div style="min-width:220px;padding:5px;"><div style="font-weight:bold;font-size:16px;margin-bottom:8px;">🚨 ${deviceName || deviceId}</div>
+    <div style="font-size:12px;color:#4b5563;margin-bottom:5px;">📍 ${lat.toFixed(6)}, ${lon.toFixed(6)}</div>
+    <div style="font-size:11px;color:#6b7280;margin-bottom:10px;">🕒 ${timeString}</div>
+    <button class="popup-respond-btn" onclick="window.showRouteFromPopup('${deviceId}')">Respond</button></div>`;
+}
+function addDeviceToMap(deviceId, data) {
+    const latLng = L.latLng(data.lat, data.lon);
+    const marker = L.marker(latLng, { icon: L.divIcon({ className: 'custom-div-icon', html: createPulseMarker(false, false), iconSize: [30,30], iconAnchor: [15,15], popupAnchor: [0,-20] }) }).addTo(map);
+    marker.bindPopup(getPopupHTML(deviceId, data.name || deviceId, data.lat, data.lon, new Date().toLocaleTimeString()));
+    marker.on('click', () => { selectDevice(deviceId); marker.openPopup(); });
+    deviceMarkers[deviceId] = marker;
+}
+function addDeviceToList(deviceId, data) {
+    const container = document.getElementById("devices-container");
+    if (container.children.length === 1 && container.children[0].innerText.includes("Loading")) container.innerHTML = "";
+    const el = document.createElement("div"); el.className = "device-item"; el.id = `device-${deviceId}`;
+    el.onclick = () => { selectDevice(deviceId); if (deviceMarkers[deviceId]) { deviceMarkers[deviceId].openPopup(); map.setView(deviceMarkers[deviceId].getLatLng(), 16); } };
+    el.innerHTML = `<div class="device-name"><span class="device-status status-online"></span>${data.name || deviceId}</div><div class="device-coords">${data.lat.toFixed(6)}, ${data.lon.toFixed(6)}</div><div class="last-updated">Updated: ${new Date().toLocaleTimeString()}</div>`;
+    container.appendChild(el); deviceListItems[deviceId] = el;
+}
+async function selectDevice(deviceId) {
+    Object.values(deviceListItems).forEach(el => el.classList.remove('selected'));
+    if (deviceListItems[deviceId]) deviceListItems[deviceId].classList.add('selected');
+    Object.entries(deviceMarkers).forEach(([id, marker]) => {
+        const isMoving = previousPositions[id] && (Math.abs(previousPositions[id].lat - marker.getLatLng().lat) > 0.0001);
+        const isSelected = (id === deviceId);
+        marker.setIcon(L.divIcon({ className: 'custom-div-icon', html: createPulseMarker(isSelected, isMoving && !isSelected), iconSize: isSelected ? [40,40] : (isMoving ? [35,35] : [30,30]), iconAnchor: isSelected ? [20,20] : (isMoving ? [17,17] : [15,15]), popupAnchor: [0,-20] }));
+    });
+    selectedDeviceId = deviceId;
+    const userSnap = await getDoc(doc(db, "User", deviceId));
+    if (userSnap.exists()) {
+        const d = userSnap.data();
+        document.getElementById("selected-lastname").value = d.Lastname || "—";
+        document.getElementById("selected-firstname").value = d.Firstname || "—";
+        document.getElementById("selected-age").value = d.Age || "—";
+        document.getElementById("selected-gender").value = d.Gender || "—";
+        document.getElementById("selected-contact").value = d.Contact || "—";
+        document.getElementById("selected-address").value = d.Address || "—";
+    } else {
+        ["selected-lastname","selected-firstname","selected-age","selected-gender","selected-contact","selected-address"].forEach(id => document.getElementById(id).value = "Not found");
+    }
+    document.getElementById("selected-device-info").style.display = "block";
+    document.getElementById("selected-device-id").value = deviceId;
+    document.getElementById("selected-updated").value = new Date().toLocaleTimeString();
+    if (deviceMarkers[deviceId]) map.setView(deviceMarkers[deviceId].getLatLng(), 16);
+    // On mobile, close the drawer after selecting a device
+    if (window.innerWidth <= 768 && typeof window.closeMobilePanel === 'function') {
+        window.closeMobilePanel();
+    }
+}
+
+// Geolocation for authority
+if (navigator.geolocation) {
+    navigator.geolocation.watchPosition(pos => {
+        const newLoc = L.latLng(pos.coords.latitude, pos.coords.longitude);
+        if (!authorityLocation || authorityLocation.lat !== newLoc.lat) {
+            authorityLocation = newLoc;
+            document.getElementById("authority-location").value = `${pos.coords.latitude.toFixed(6)}, ${pos.coords.longitude.toFixed(6)}`;
+            document.getElementById("authority-updated").value = new Date().toLocaleTimeString();
+            if (!authorityMarker) {
+                authorityMarker = L.marker(authorityLocation, { icon: L.divIcon({ className: 'custom-div-icon', html: createGoogleMapsMarker(), iconSize: [40,40], iconAnchor: [20,40], popupAnchor: [0,-40] }) }).addTo(map);
+            } else authorityMarker.setLatLng(authorityLocation);
+            if (isFirstLocationUpdate) { isFirstLocationUpdate = false; map.setView(authorityLocation, 15); }
+            if (currentRouteDevice && deviceMarkers[currentRouteDevice]) updateRouteInRealTime(currentRouteDevice);
+            updateRespondedButtonState();
+        }
+    }, err => console.warn(err), { enableHighAccuracy: true, timeout: 5000, maximumAge: 0, distanceFilter: 1 });
+} else map.setView([10.7202,122.5621],13);
+
+// Routing functions (unchanged)
+let lastRouteUpdate = 0;
+const ROUTE_COOLDOWN = 3000;
+function canUpdateRoute() { let now=Date.now(); if(now-lastRouteUpdate<ROUTE_COOLDOWN) return false; lastRouteUpdate=now; return true; }
+function updateRouteInRealTime(deviceId) {
+    if (!authorityLocation || !deviceMarkers[deviceId]) return;
+    if (!canUpdateRoute()) return;
+    const dest = deviceMarkers[deviceId].getLatLng(), start = authorityLocation;
+    if (routingControl) {
+        routingControl.setWaypoints([start, dest]);
+        updateUIForRoute(deviceId);
+        return;
+    }
+    routingControl = L.Routing.control({ waypoints:[start,dest], createMarker:()=>null, routeWhileDragging:true, show:true, lineOptions:{styles:[{color:'#ef4444',weight:6}]}, router:L.Routing.osrmv1({serviceUrl:'https://router.project-osrm.org/route/v1'}), autoRoute:true }).addTo(map);
+    routingControl.on('routesfound', e => {
+        let km = (e.routes[0].summary.totalDistance/1000).toFixed(2);
+        document.getElementById("map-distance-value").innerText = km;
+        document.getElementById("distance-map-badge").style.display = "flex";
+    });
+    updateUIForRoute(deviceId);
+}
+function updateUIForRoute(deviceId) {
+    let name = deviceListItems[deviceId]?.querySelector('.device-name')?.innerText || deviceId;
+    let msg = `🚗 Route to ${name}`;
+    if (window.innerWidth <= 768) {
+        let mobileSpan = document.getElementById("mobile-routing-message");
+        if (mobileSpan) mobileSpan.innerText = msg;
+        document.getElementById("mobile-routing-container").style.display = "flex";
+    } else {
+        document.getElementById("routing-message").innerHTML = msg;
+        document.getElementById("routing-message").style.color = "white";
+        document.getElementById("routing-container").style.display = "flex";
+
+    }
+    currentRouteDevice = deviceId;
+    updateRespondedButtonState();
+}
+function updateRespondedButtonState() {
+    let btn1 = document.getElementById("desktop-responded-btn");
+    let btn2 = document.getElementById("mobile-responded-btn");
+    if (!currentRouteDevice || !authorityLocation || !deviceMarkers[currentRouteDevice]) {
+        if(btn1) btn1.disabled=true; if(btn2) btn2.disabled=true;
+        return;
+    }
+    let dist = authorityLocation.distanceTo(deviceMarkers[currentRouteDevice].getLatLng());
+    let enabled = dist <= 15;
+    if(btn1) btn1.disabled = !enabled;
+    if(btn2) btn2.disabled = !enabled;
+}
+function closeRoute() {
+    if(routingControl) { map.removeControl(routingControl); routingControl=null; }
+    if(window.innerWidth<=768) document.getElementById("mobile-routing-container").style.display="none";
+    else document.getElementById("routing-container").style.display="none";
+    currentRouteDevice=null;
+    document.getElementById("distance-map-badge").style.display="none";
+}
+window.showRouteFromPopup = function(deviceId) { updateRouteInRealTime(deviceId); if(deviceMarkers[deviceId]) deviceMarkers[deviceId].closePopup(); };
+async function onRespondedClick() {
+    if(!currentRouteDevice) return;
+    let dist = authorityLocation.distanceTo(deviceMarkers[currentRouteDevice].getLatLng());
+    if(dist>15) { 
+        alert(`You are ${dist.toFixed(2)}m away. Must be within 15m.`); 
+        return; 
+    }
+    // Use custom confirm dialog instead of browser confirm
+    showConfirmDialog(
+        `Are you sure you have responded to device ${currentRouteDevice}?`,
+        async () => {
+            await markDeviceAsResponded(currentRouteDevice);
+        },
+        () => {
+            console.log("Response cancelled");
+        }
+    );
+}
+document.getElementById("desktop-responded-btn")?.addEventListener("click", onRespondedClick);
+document.getElementById("mobile-responded-btn")?.addEventListener("click", onRespondedClick);
+
+// Initialize
+await loadRespondedDevices();
+watchDeviceStart();
+setupRealTimeDeviceTracking();
+window.addEventListener('resize', () => map.invalidateSize());
+
+// Expose closeMobilePanel to the module scope so selectDevice can call it
+window.closeMobilePanel = closeMobilePanel;
+</script>
+</body>
+</html>
